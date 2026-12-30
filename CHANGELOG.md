@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `ingest_scanner_output` with nmap's greppable output and `ingest_masscan` with XML or JSON stored whatever stood in the address field, so a damaged or cut file imported an asset named `1` and a service at `http://1`. A host whose address is not an IPv4 or IPv6 address is now skipped, as nmap's XML already did, and counted in `invalid_hosts` in both results. That count is new and appears only when a host was skipped.
+
 ### Added
 - Importing nmap XML with `ingest_scanner_output` keeps the product, version, extra info and CPE names that `-sV` detects, in a new `software` field of the service asset. They were dropped, so a scan that found `Apache httpd 2.4.49 (Unix) PHP/7.4.33` recorded only that a web server was there. The field is replaced as a whole, so a version never stays behind when the product changes, and a scan that detects no software leaves it alone. `insert_assets` accepts it, and `list_assets` finds it with `software=`; match the parts separately, as in `software=Apache AND software=2.4.49`, since nmap calls that product `Apache httpd`. nmap's greppable output joins product, version and extra info into one string, so nothing is kept from it.
 
