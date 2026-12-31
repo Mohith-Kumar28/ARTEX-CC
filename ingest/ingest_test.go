@@ -962,3 +962,58 @@ func TestParseMasscanXMLNoService(t *testing.T) {
 		t.Errorf("expected service name unknown-9999, got %s", svc.ServiceName)
 	}
 }
+
+func TestNucleiStripsURLLoginFromFinding(t *testing.T) {
+	t.Parallel()
+	data := `{"template-id":"creds-detect","info":{"name":"Credential Found","severity":"high","tags":["creds"]},"host":"http://scanuser:scanpass@target.htb","matched-at":"http://scanuser:scanpass@target.htb/config?x=1","extracted-results":["http://founduser:foundpass@target.htb"]}
+{"template-id":"exposed-panel","info":{"name":"Exposed Panel","severity":"medium","tags":["panel"]},"host":"https://hostuser:hostpass@panel.htb/login"}
+{"template-id":"port-check","info":{"name":"Port Open","severity":"low","tags":["port"]},"host":"10.0.0.5:8443"}
+{"template-id":"path-check","info":{"name":"Path Read","severity":"medium","tags":["lfi"]},"host":"http://[2001:db8::1]:8080","matched-at":"http://[2001:db8::1]:8080/@fs/etc/passwd"}`
+
+	r, err := ParseNuclei(data)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(r.Findings) != 4 {
+		t.Fatalf("expected 4 findings, got %d", len(r.Findings))
+	}
+
+	wantHosts := []string{
+		"http://target.htb/config?x=1",
+		"https://panel.htb/login",
+		"10.0.0.5:8443",
+		"http://[2001:db8::1]:8080/@fs/etc/passwd",
+	}
+	for i, want := range wantHosts {
+		f := r.Findings[i]
+		if f.Host != want {
+			t.Errorf("finding %d host = %q, want %q", i, f.Host, want)
+		}
+		if !strings.Contains(f.Evidence, "host: "+want) {
+			t.Errorf("finding %d evidence should name host %q, got: %s", i, want, f.Evidence)
+		}
+	}
+	for _, secret := range []string{"scanuser", "scanpass", "hostuser", "hostpass"} {
+		for j, f := range r.Findings {
+			if strings.Contains(f.Host, secret) || strings.Contains(f.Evidence, secret) {
+				t.Errorf("finding %d still contains login %q: host=%q evidence=%q", j, secret, f.Host, f.Evidence)
+			}
+		}
+	}
+	if !strings.Contains(r.Findings[0].Evidence, "extracted: http://founduser:foundpass@target.htb") {
+		t.Errorf("extracted results should be kept verbatim, got: %s", r.Findings[0].Evidence)
+	}
+
+	if len(r.Assets) != 3 {
+		t.Fatalf("expected 3 service assets, got %d", len(r.Assets))
+	}
+	if r.Assets[0].URL != "http://target.htb" {
+		t.Errorf("asset 0 URL = %q, want http://target.htb", r.Assets[0].URL)
+	}
+	if r.Assets[1].URL != "https://panel.htb" {
+		t.Errorf("asset 1 URL = %q, want https://panel.htb", r.Assets[1].URL)
+	}
+	if r.Assets[2].URL != "http://[2001:db8::1]:8080" {
+		t.Errorf("asset 2 URL = %q, want http://[2001:db8::1]:8080", r.Assets[2].URL)
+	}
+}
